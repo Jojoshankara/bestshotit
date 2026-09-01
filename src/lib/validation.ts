@@ -149,8 +149,10 @@ export const contactSchema = z.object({
   name: trimmed(120).min(1, 'Please tell me your name.'),
   email: trimmed(200).email('Enter a valid email address.'),
   message: trimmed(4000).min(10, 'Please add a little more detail.'),
-  // Honeypot: real people never fill this in.
-  website: z.string().max(0, 'Submission rejected.').optional().or(z.literal('')),
+  // Honeypot: real people never fill this in. Deliberately permissive so a bot
+  // that fills it gets a normal-looking success rather than a field error that
+  // would tell it what happened. See submitContactForm.
+  website: z.string().max(200).optional(),
 });
 
 export const loginSchema = z.object({

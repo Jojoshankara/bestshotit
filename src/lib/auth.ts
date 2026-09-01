@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -16,7 +17,7 @@ export type AdminSession = { userId: string; email: string | null; profile: Prof
  * Resolves the signed-in admin, or null. Uses `getUser()` (which validates the
  * JWT against the auth server) rather than trusting the cookie payload.
  */
-export async function getAdminSession(): Promise<AdminSession | null> {
+export const getAdminSession = cache(async (): Promise<AdminSession | null> => {
   if (!isSupabaseConfigured()) return null;
 
   const supabase = await createClient();
@@ -38,7 +39,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   if (!profile || profile.role !== 'admin') return null;
 
   return { userId: user.id, email: user.email ?? null, profile };
-}
+});
 
 /** For pages and layouts: redirects to the login screen. */
 export async function requireAdminPage(nextPath = '/admin'): Promise<AdminSession> {

@@ -89,14 +89,23 @@ export function ProjectEditor({
       const payload = { ...value };
 
       if (isNew) {
-        const result = await createProject(payload);
+        const result = await createProject(payload, {
+          acknowledgePublishWarnings: acknowledge,
+        });
+
         if (result.ok && result.data) {
           commit();
           router.push(`/admin/projects/${result.data.id}`);
           return;
         }
-        setErrors(result.ok ? {} : (result.fieldErrors ?? {}));
-        setStatus({ ok: false, message: result.ok ? '' : result.message });
+
+        if (!result.ok) {
+          setErrors(result.fieldErrors ?? {});
+          setStatus({ ok: false, message: result.message });
+          if (!acknowledge && value.status === 'published' && !value.cover_asset_id) {
+            setConfirmPublish(true);
+          }
+        }
         return;
       }
 

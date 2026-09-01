@@ -32,7 +32,10 @@ function publishBlockers(input: {
   return null;
 }
 
-export async function createProject(input: unknown): Promise<ActionResult<{ id: string }>> {
+export async function createProject(
+  input: unknown,
+  options: { acknowledgePublishWarnings?: boolean } = {},
+): Promise<ActionResult<{ id: string }>> {
   try {
     await guard();
   } catch (error) {
@@ -43,6 +46,11 @@ export async function createProject(input: unknown): Promise<ActionResult<{ id: 
   const parsed = projectSchema.safeParse(input);
   if (!parsed.success) {
     return failure('Some fields need attention.', fieldErrors(parsed.error));
+  }
+
+  const blocker = publishBlockers(parsed.data);
+  if (blocker && !options.acknowledgePublishWarnings) {
+    return failure(`${blocker} Choose a cover, or confirm publishing without one.`);
   }
 
   const supabase = await createClient();
@@ -238,15 +246,11 @@ export async function saveProjectMedia(input: unknown): Promise<ActionResult> {
 
   if (!project) return failure('That project no longer exists.');
 
-  const { error: clearError } = await supabase
-    .from('project_media')
-    .delete()
-    .eq('project_id', project_id);
-
-  if (clearError) return failure(describeDbError(clearError));
-
+  // Upsert first, delete second. Supabase's client cannot open a transaction,
+  // so doing it the other way round would wipe the collection if the write
+  // failed halfway. This order can at worst leave a stale extra row.
   if (items.length > 0) {
-    const { error } = await supabase.from('project_media').insert(
+    const { error } = await supabase.from('project_media').upsert(
       items.map((item, index) => ({
         project_id,
         media_asset_id: item.media_asset_id,
@@ -255,9 +259,18 @@ export async function saveProjectMedia(input: unknown): Promise<ActionResult> {
         caption: item.caption,
         display_mode: item.display_mode,
       })),
+      { onConflict: 'project_id,media_asset_id' },
     );
     if (error) return failure(describeDbError(error));
   }
+
+  const keptIds = items.map((item) => item.media_asset_id);
+  const removal = supabase.from('project_media').delete().eq('project_id', project_id);
+  const { error: removeError } = await (keptIds.length > 0
+    ? removal.not('media_asset_id', 'in', `(${keptIds.join(',')})`)
+    : removal);
+
+  if (removeError) return failure(describeDbError(removeError));
 
   revalidateProjects([project.slug]);
   return success('Collection saved.');
