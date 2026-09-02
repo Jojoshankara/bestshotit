@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from 'react';
 import { Field } from '@/components/admin/service-form';
 import { createBooking } from '@/actions/booking';
+import { startPayment } from '@/actions/payment';
 import { buildQuote, amountDueNow } from '@/lib/booking-totals';
 import { formatMoney } from '@/lib/money';
 import {
@@ -171,7 +172,18 @@ export function BookingForm({ data }: { data: BookingPageData }) {
 
       setMessage(result.message);
       setErrors(result.ok ? {} : (result.fieldErrors ?? {}));
-      if (result.ok && result.data) setConfirmed({ reference: result.data.reference });
+      if (!result.ok || !result.data) return;
+
+      setConfirmed({ reference: result.data.reference });
+
+      // Straight to checkout. If this fails the booking still exists, so the
+      // customer is told to use their reference rather than losing the request.
+      const checkout = await startPayment(result.data.bookingId, paymentChoice);
+      if (checkout.ok && checkout.data) {
+        window.location.href = checkout.data.authorizationUrl;
+      } else {
+        setMessage(checkout.message);
+      }
     });
   }
 
@@ -184,8 +196,8 @@ export function BookingForm({ data }: { data: BookingPageData }) {
           records.
         </p>
         <p className="t-body" style={{ color: 'var(--text-muted)' }}>
-          We will confirm availability and send you a payment link to secure the date. Your
-          booking is not confirmed until that payment clears.
+          Taking you to checkout now. Your date is held only once payment clears — if the
+          checkout does not open, contact us with the reference above.
         </p>
       </div>
     );
