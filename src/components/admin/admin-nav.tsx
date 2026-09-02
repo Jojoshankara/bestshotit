@@ -10,6 +10,9 @@ const LINKS = [
   { href: '/admin/projects', label: 'Projects' },
   { href: '/admin/media', label: 'Media' },
   { href: '/admin/enquiries', label: 'Enquiries' },
+  { href: '/admin/services', label: 'Services' },
+  { href: '/admin/availability', label: 'Availability' },
+  { href: '/admin/pricing', label: 'Pricing' },
 ];
 
 export function AdminNav() {

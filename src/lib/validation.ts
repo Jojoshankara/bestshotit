@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ACCEPTED_MIME_TYPES, maxBytesForMime } from '@/lib/media';
+import { parseMoneyToMinor } from '@/lib/money';
 
 const trimmed = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) =>
@@ -170,6 +171,129 @@ export function slugify(input: string): string {
 }
 
 /** Flattens a ZodError into the `{ field: message }` shape the forms render. */
+
+/* ---------------------------------------------------------------------------
+ * Booking platform (Phase 2)
+ *
+ * Prices arrive from forms as major-unit strings ("1500.50") and are stored as
+ * integer minor units. The transform below is the single place that conversion
+ * happens for admin input.
+ * ------------------------------------------------------------------------ */
+
+const moneyMinor = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    const minor = parseMoneyToMinor(v);
+    if (minor === null) {
+      ctx.addIssue({ code: 'custom', message: 'Enter an amount like 1500 or 1500.50.' });
+      return z.NEVER;
+    }
+    return minor;
+  });
+
+export const availabilityStatusSchema = z.enum([
+  'available',
+  'booked',
+  'not_working',
+  'unavailable',
+  'break',
+  'premium_only',
+]);
+
+export const blockStatusSchema = z.enum(['not_working', 'unavailable', 'break']);
+
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
+
+export const serviceSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: trimmed(120).min(1, 'Name is required.'),
+  slug: trimmed(120)
+    .min(1, 'Slug is required.')
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens.'),
+  category: trimmed(60).min(1, 'Category is required.'),
+  description: optionalText(2000),
+  price: moneyMinor,
+  duration_minutes: z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (v === '') return null;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n <= 0) {
+        ctx.addIssue({ code: 'custom', message: 'Enter a whole number of minutes.' });
+        return z.NEVER;
+      }
+      return n;
+    })
+    .nullable(),
+  cover_asset_id: uuidOrNull,
+  is_active: z.boolean(),
+});
+
+export const addonSchema = z.object({
+  id: z.string().uuid().optional(),
+  service_id: uuidOrNull,
+  name: trimmed(120).min(1, 'Name is required.'),
+  description: optionalText(1000),
+  price: moneyMinor,
+  is_active: z.boolean(),
+});
+
+export const bookingSettingsSchema = z.object({
+  currency: trimmed(8).min(1, 'Currency is required.'),
+  deposit_percent: z.coerce
+    .number()
+    .int('Use a whole percentage.')
+    .min(0, 'Cannot be below 0%.')
+    .max(100, 'Cannot exceed 100%.'),
+  premium_fee_mode: z.enum(['fixed', 'percent']),
+  // A fixed premium is money; a percentage is a plain number. Validated
+  // against the mode in the action, where both fields are visible together.
+  premium_fee_value: z.string().trim(),
+  premium_description: trimmed(500).min(1, 'Tell customers why the date costs more.'),
+  default_day_status: z.enum(['available', 'unavailable']),
+  min_notice_days: z.coerce.number().int().min(0, 'Cannot be negative.'),
+  max_advance_days: z.coerce.number().int().min(1, 'Must be at least one day.'),
+  bookings_paused_from: isoDate.nullable().or(z.literal('').transform(() => null)),
+});
+
+export const availabilityDaySchema = z.object({
+  day: isoDate,
+  status: availabilityStatusSchema,
+  note: optionalText(300),
+  premium_fee: z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (v === '') return null;
+      const minor = parseMoneyToMinor(v);
+      if (minor === null) {
+        ctx.addIssue({ code: 'custom', message: 'Enter an amount like 500.' });
+        return z.NEVER;
+      }
+      return minor;
+    })
+    .nullable(),
+});
+
+export const availabilityBlockSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    starts_on: isoDate,
+    // Empty means "until further notice".
+    ends_on: isoDate.nullable().or(z.literal('').transform(() => null)),
+    status: blockStatusSchema,
+    reason: optionalText(300),
+  })
+  .refine((v) => v.ends_on === null || v.ends_on >= v.starts_on, {
+    message: 'The end date cannot be before the start date.',
+    path: ['ends_on'],
+  });
+
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of error.issues) {

@@ -20,3 +20,14 @@ export function revalidateProjects(slugs: (string | null | undefined)[] = []) {
 export function revalidatePageBySlug(slug: 'home' | 'about' | 'contact') {
   revalidatePath(slug === 'home' ? '/' : `/${slug}`);
 }
+
+/**
+ * Public surfaces that read the service catalogue, pricing or availability.
+ * The booking routes arrive in Phase 3; revalidating a path that does not
+ * exist yet is a harmless no-op, so this can be wired up now.
+ */
+export function revalidateBooking() {
+  revalidatePath('/book');
+  revalidatePath('/services');
+  revalidatePath('/contact');
+}
