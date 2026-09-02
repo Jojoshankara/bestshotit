@@ -2,7 +2,22 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useHydrated } from '@/lib/use-hydrated';
 
+/**
+ * A primary navigation link that marks the current route.
+ *
+ * The active state is deliberately withheld until after hydration. During a
+ * build-time prerender `usePathname()` does not reliably resolve to the route
+ * the page will be served at, so deriving markup from it made the server HTML
+ * and the client's first render disagree — the active link gained an
+ * `aria-current` attribute and an extra dot element, which React rejected as a
+ * hydration mismatch (#418) on every statically prerendered page.
+ *
+ * Rendering the inactive state on both passes keeps them identical, and the
+ * highlight appears on the render immediately after. `aria-current` still
+ * reaches assistive technology, just a tick later.
+ */
 export function NavLink({
   href,
   label,
@@ -15,7 +30,10 @@ export function NavLink({
   className?: string;
 }) {
   const pathname = usePathname();
-  const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
+  const hydrated = useHydrated();
+
+  const isActive =
+    hydrated && (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   return (
     <Link
