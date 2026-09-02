@@ -60,12 +60,15 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${grotesk.variable} ${editorial.variable}`}
     >
-      <head>
-        {/* Server-rendered once, in <head>, so it runs before the body is
-            parsed and never re-renders on the client. */}
-        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
-      </head>
       <body className="flex min-h-screen flex-col">
+        {/* First thing in <body>: a synchronous inline script blocks parsing,
+            so this runs before any content paints while the stylesheet in
+            <head> is already applied.
+
+            It must NOT live in a hand-written <head> element — the App Router
+            owns <head> and injects metadata, preloads and style tags into it,
+            so a manual one guarantees a hydration mismatch. */}
+        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
         <ThemeProvider defaultTheme={settings.default_theme}>{children}</ThemeProvider>
       </body>
     </html>

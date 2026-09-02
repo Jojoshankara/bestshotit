@@ -32,7 +32,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     undefined;
 
   return {
-    title: project.seo_title ?? project.title,
+    // Same rule as the other pages: a hand-written SEO title wins outright.
+    title: project.seo_title ? { absolute: project.seo_title } : project.title,
     description,
     alternates: { canonical: `/projects/${project.slug}` },
     openGraph: {

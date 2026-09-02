@@ -7,7 +7,9 @@ export const revalidate = 60;
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPage('about');
   return {
-    title: page.seo_title ?? 'About',
+    // An explicit seo_title is the finished title, so bypass the layout's
+    // "%s — BestShotIt" template rather than appending the brand twice.
+    title: page.seo_title ? { absolute: page.seo_title } : 'About',
     description: page.seo_description ?? undefined,
     alternates: { canonical: '/about' },
   };
