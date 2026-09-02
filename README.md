@@ -117,6 +117,12 @@ rejected at the door and signed straight back out.
 > No admin password is stored anywhere in this repository, and the service role
 > key is never sent to the browser.
 
+> **If the check reports `bucket "media" does not exist`:** create it in the
+> dashboard — **Storage → New bucket**, name it `media`, enable **Public
+> bucket**, Save. Some projects silently ignore a bucket inserted as SQL. The
+> storage policies are installed separately and apply to the bucket however it
+> was created.
+
 ### 5. Verify the wiring
 
 ```bash

@@ -3,6 +3,13 @@
 
 -- ---------------------------------------------------------------------------
 -- storage bucket
+--
+-- NOTE: some Supabase projects ignore a bucket written directly into
+-- storage.buckets — the statement reports success but the Storage API still
+-- answers NoSuchBucket. If `npm run supabase:check` says the bucket is
+-- missing after running this file, create it in the dashboard instead:
+--   Storage -> New bucket -> name "media" -> Public bucket -> Save
+-- The policies below are on storage.objects and apply either way.
 -- ---------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
