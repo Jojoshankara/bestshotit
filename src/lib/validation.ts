@@ -294,6 +294,30 @@ export const availabilityBlockSchema = z
     path: ['ends_on'],
   });
 
+/** One reference file already uploaded to the private bucket. */
+export const inspirationFileSchema = z.object({
+  storage_path: trimmed(400).min(1),
+  original_filename: trimmed(200).min(1),
+  mime_type: trimmed(120).min(1),
+  size_bytes: z.coerce.number().int().min(0),
+});
+
+export const bookingRequestSchema = z.object({
+  name: trimmed(120).min(1, 'Please tell us your name.'),
+  email: trimmed(200).email('Enter an email address you can access.'),
+  phone: trimmed(40).min(6, 'Enter a phone number we can reach you on.'),
+  event_date: isoDate,
+  concept: trimmed(4000).min(10, 'Tell us a little more about the project.'),
+  // Maps of id -> quantity. Validated against the database in the action;
+  // nothing the browser sends about price is trusted.
+  services: z.record(z.string().uuid(), z.coerce.number().int().min(0).max(20)),
+  addons: z.record(z.string().uuid(), z.coerce.number().int().min(0).max(20)),
+  payment_choice: z.enum(['full', 'deposit']),
+  files: z.array(inspirationFileSchema).max(10, 'Ten files maximum.'),
+  // Honeypot, same convention as contactSchema.
+  website: z.string().max(200).optional(),
+});
+
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of error.issues) {
