@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { paymentProvider } from '@/lib/payments';
 import { amountMatches, decideBookingStatus, sumCleared } from '@/lib/payments/settlement';
 import { ensureCustomerAccount } from '@/lib/customer-account';
+import { sendAccountCreatedEmail, sendPaymentReceivedEmail } from '@/lib/email';
 import type { Booking, Payment } from '@/lib/database.types';
 
 export type SettleOutcome =
@@ -141,6 +142,28 @@ export async function settlePaymentByReference(reference: string): Promise<Settl
   if (!account.ok && account.reason === 'error') {
     console.error('customer account setup failed', booking.id, account.error);
   }
+
+  // Both sends are best-effort: money has already cleared, and a mail outage
+  // must not undo that.
+  if (account.ok && account.setupUrl) {
+    await sendAccountCreatedEmail({
+      to: booking.customer_email,
+      customerName: booking.customer_name,
+      setupUrl: account.setupUrl,
+    });
+  }
+
+  await sendPaymentReceivedEmail({
+    to: booking.customer_email,
+    booking: {
+      reference: booking.reference,
+      customerName: booking.customer_name,
+      eventDate: booking.event_date,
+      totalMinor: booking.total_minor,
+      paidMinor,
+      currency: booking.currency,
+    },
+  });
 
   return {
     status: 'applied',

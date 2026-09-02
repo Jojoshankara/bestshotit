@@ -16,6 +16,7 @@ const LINKS = [
   { href: '/admin/services', label: 'Services' },
   { href: '/admin/availability', label: 'Availability' },
   { href: '/admin/pricing', label: 'Pricing' },
+  { href: '/admin/statistics', label: 'Statistics' },
 ];
 
 export function AdminNav() {

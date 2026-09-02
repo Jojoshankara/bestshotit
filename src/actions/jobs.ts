@@ -10,7 +10,35 @@ import {
   success,
   type ActionResult,
 } from '@/lib/action-result';
-import type { BookingStatus, JobStatus } from '@/lib/database.types';
+import {
+  sendFinalDeliveryEmail,
+  sendPreviewsReadyEmail,
+  sendProjectUpdateEmail,
+} from '@/lib/email';
+import type { Booking, BookingStatus, Job, JobStatus } from '@/lib/database.types';
+
+/** Customer contact details for a job, for the notification emails. */
+async function jobRecipient(
+  jobId: string,
+): Promise<{ email: string; name: string } | null> {
+  const supabase = await createClient();
+  if (!supabase) return null;
+
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('booking_id')
+    .eq('id', jobId)
+    .maybeSingle<Pick<Job, 'booking_id'>>();
+  if (!job) return null;
+
+  const { data: booking } = await supabase
+    .from('bookings')
+    .select('customer_email, customer_name')
+    .eq('id', job.booking_id)
+    .maybeSingle<Pick<Booking, 'customer_email' | 'customer_name'>>();
+
+  return booking ? { email: booking.customer_email, name: booking.customer_name } : null;
+}
 
 async function guard(): Promise<ActionResult | null> {
   if (!isSupabaseConfigured()) return failure(NOT_CONFIGURED_MESSAGE);
@@ -86,6 +114,19 @@ export async function setDeliveryUrl(jobId: string, url: string): Promise<Action
     .eq('id', jobId);
 
   if (error) return failure(describeDbError(error));
+
+  // Only announce a link being added, never one being cleared.
+  if (trimmed) {
+    const recipient = await jobRecipient(jobId);
+    if (recipient) {
+      await sendFinalDeliveryEmail({
+        to: recipient.email,
+        customerName: recipient.name,
+        jobId,
+      });
+    }
+  }
+
   return success(trimmed ? 'Delivery link saved.' : 'Delivery link removed.');
 }
 
@@ -108,6 +149,20 @@ export async function addJobUpdate(
     .insert({ job_id: jobId, body: text, is_visible: isVisible });
 
   if (error) return failure(describeDbError(error));
+
+  // An internal note is not something to email the customer about.
+  if (isVisible) {
+    const recipient = await jobRecipient(jobId);
+    if (recipient) {
+      await sendProjectUpdateEmail({
+        to: recipient.email,
+        customerName: recipient.name,
+        update: text,
+        jobId,
+      });
+    }
+  }
+
   return success(isVisible ? 'Update posted to the customer.' : 'Internal note saved.');
 }
 
@@ -192,6 +247,23 @@ export async function publishAllPreviews(jobId: string): Promise<ActionResult> {
     .eq('is_published', false);
 
   if (error) return failure(describeDbError(error));
+
+  const { count } = await supabase
+    .from('job_previews')
+    .select('id', { count: 'exact', head: true })
+    .eq('job_id', jobId)
+    .eq('is_published', true);
+
+  const recipient = await jobRecipient(jobId);
+  if (recipient && (count ?? 0) > 0) {
+    await sendPreviewsReadyEmail({
+      to: recipient.email,
+      customerName: recipient.name,
+      count: count ?? 0,
+      jobId,
+    });
+  }
+
   return success('All previews published.');
 }
 
