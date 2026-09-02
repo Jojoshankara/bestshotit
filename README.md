@@ -73,8 +73,11 @@ Fill in:
 
 ### 3. Run the migrations
 
-Open **SQL Editor** in the Supabase dashboard and run these three files in order.
-Each is idempotent, so re-running is safe.
+Open **SQL Editor** in the Supabase dashboard, paste the whole of
+`supabase/setup.sql` and press **Run**. That one file is the three migrations
+concatenated, and it is idempotent — re-running it is safe.
+
+If you would rather run them separately, they are:
 
 1. `supabase/migrations/0001_schema.sql` — tables, indexes, triggers
 2. `supabase/migrations/0002_rls.sql` — the `media` storage bucket and every RLS policy
@@ -114,7 +117,18 @@ rejected at the door and signed straight back out.
 > No admin password is stored anywhere in this repository, and the service role
 > key is never sent to the browser.
 
-### 5. Run it
+### 5. Verify the wiring
+
+```bash
+npm run supabase:check
+```
+
+Read-only. It confirms the credentials work, every table and the `media` bucket
+exist, the seed rows landed, and — importantly — that RLS is actually on, by
+checking that an anonymous caller cannot read drafts or profiles. Each failure
+prints the fix.
+
+### 6. Run it
 
 ```bash
 npm run dev
