@@ -1,10 +1,10 @@
 import { cache } from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createStaticClient } from '@/lib/supabase/static';
 import { DEFAULT_HERO_SETTINGS, DEFAULT_SITE_SETTINGS } from '@/lib/defaults';
 import type { HeroSettings, MediaAsset, SiteSettings } from '@/lib/database.types';
 
 export const getSiteSettings = cache(async (): Promise<SiteSettings> => {
-  const supabase = await createClient();
+  const supabase = createStaticClient();
   if (!supabase) return DEFAULT_SITE_SETTINGS;
 
   const { data, error } = await supabase
@@ -23,7 +23,7 @@ export type HeroSettingsWithAssets = HeroSettings & {
 };
 
 export const getHeroSettings = cache(async (): Promise<HeroSettingsWithAssets> => {
-  const supabase = await createClient();
+  const supabase = createStaticClient();
   const fallback: HeroSettingsWithAssets = {
     ...DEFAULT_HERO_SETTINGS,
     hero_asset: null,
@@ -53,7 +53,7 @@ export const getLogoAssets = cache(
     );
     if (ids.length === 0) return { light: null, dark: null };
 
-    const supabase = await createClient();
+    const supabase = createStaticClient();
     if (!supabase) return { light: null, dark: null };
 
     const { data } = await supabase.from('media_assets').select('*').in('id', ids);

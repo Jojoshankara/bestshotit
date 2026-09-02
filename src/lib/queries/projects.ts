@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
+import { createStaticClient } from '@/lib/supabase/static';
 import { DEFAULT_PROJECTS } from '@/lib/defaults';
 import type {
   Project,
@@ -14,7 +15,7 @@ const MEDIA_JOIN =
 
 /** Published projects, in the admin's saved order. */
 export const getPublishedProjects = cache(async (): Promise<ProjectWithCover[]> => {
-  const supabase = await createClient();
+  const supabase = createStaticClient();
   // No database attached: fall back to the same placeholders the seed inserts.
   if (!supabase) return DEFAULT_PROJECTS;
 
@@ -31,7 +32,7 @@ export const getPublishedProjects = cache(async (): Promise<ProjectWithCover[]> 
 
 /** Featured projects for the homepage, in the admin's featured order. */
 export const getFeaturedProjects = cache(async (limit = 4): Promise<ProjectWithCover[]> => {
-  const supabase = await createClient();
+  const supabase = createStaticClient();
   if (!supabase) return DEFAULT_PROJECTS.filter((p) => p.is_featured).slice(0, limit);
 
   const { data, error } = await supabase
@@ -54,7 +55,9 @@ export const getFeaturedProjects = cache(async (limit = 4): Promise<ProjectWithC
  */
 export const getProjectBySlug = cache(
   async (slug: string, includeDrafts = false): Promise<ProjectDetail | null> => {
-    const supabase = await createClient();
+    // Drafts need the admin's session for RLS to return them. The public
+    // path deliberately avoids cookies() so the page can still be cached.
+    const supabase = includeDrafts ? await createClient() : createStaticClient();
     if (!supabase) {
       const fallback = DEFAULT_PROJECTS.find((p) => p.slug === slug);
       return fallback ? { ...fallback, media: [] } : null;
@@ -77,6 +80,26 @@ export const getProjectBySlug = cache(
     return { ...data, media };
   },
 );
+
+/**
+ * Published slugs for build-time callers (generateStaticParams, sitemap).
+ * Uses the session-less client because those run without an HTTP request.
+ */
+export async function getPublishedProjectsStatic(): Promise<
+  Pick<Project, 'slug' | 'updated_at'>[]
+> {
+  const supabase = createStaticClient();
+  if (!supabase) return DEFAULT_PROJECTS.map((p) => ({ slug: p.slug, updated_at: p.updated_at }));
+
+  const { data, error } = await supabase
+    .from('projects')
+    .select('slug, updated_at')
+    .eq('status', 'published')
+    .order('sort_order', { ascending: true });
+
+  if (error || !data) return [];
+  return data;
+}
 
 export type ProjectNeighbours = {
   previous: Pick<Project, 'slug' | 'title'> | null;

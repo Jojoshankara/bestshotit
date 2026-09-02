@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createStaticClient } from '@/lib/supabase/static';
 import { defaultPage } from '@/lib/defaults';
 import type { PageSection, PageWithSections } from '@/lib/database.types';
 
@@ -11,7 +11,7 @@ export type KnownPageSlug = 'home' | 'about' | 'contact';
  * checkout still renders a complete site.
  */
 export const getPage = cache(async (slug: KnownPageSlug): Promise<PageWithSections> => {
-  const supabase = await createClient();
+  const supabase = createStaticClient();
   if (!supabase) return defaultPage(slug);
 
   const { data, error } = await supabase

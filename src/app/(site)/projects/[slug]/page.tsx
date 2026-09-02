@@ -4,7 +4,7 @@ import { ProjectView } from '@/components/public/project-view';
 import {
   getProjectBySlug,
   getProjectNeighbours,
-  getPublishedProjects,
+  getPublishedProjectsStatic,
 } from '@/lib/queries/projects';
 import { publicUrl } from '@/lib/media';
 
@@ -14,7 +14,8 @@ export const dynamicParams = true;
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  const projects = await getPublishedProjects();
+  // Must not touch cookies() — this runs at build time with no request.
+  const projects = await getPublishedProjectsStatic();
   return projects.map((project) => ({ slug: project.slug }));
 }
 

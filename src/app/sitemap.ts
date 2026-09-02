@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
-import { getPublishedProjects } from '@/lib/queries/projects';
+import { getPublishedProjectsStatic } from '@/lib/queries/projects';
 import { SITE_URL } from '@/lib/env';
 
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const projects = await getPublishedProjects();
+  // Session-less: the sitemap is generated without an HTTP request.
+  const projects = await getPublishedProjectsStatic();
 
   const staticEntries: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, changeFrequency: 'monthly', priority: 1 },
