@@ -2,10 +2,16 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { paymentProvider } from '@/lib/payments';
 import { amountMatches, decideBookingStatus, sumCleared } from '@/lib/payments/settlement';
+import { ensureCustomerAccount } from '@/lib/customer-account';
 import type { Booking, Payment } from '@/lib/database.types';
 
 export type SettleOutcome =
-  | { status: 'applied'; bookingId: string; bookingStatus: string }
+  | {
+      status: 'applied';
+      bookingId: string;
+      bookingStatus: string;
+      setupUrl: string | null;
+    }
   | { status: 'already_applied'; bookingId: string }
   | { status: 'not_paid' }
   | { status: 'date_conflict'; bookingId: string }
@@ -128,5 +134,20 @@ export async function settlePaymentByReference(reference: string): Promise<Settl
     });
   }
 
-  return { status: 'applied', bookingId: booking.id, bookingStatus: nextStatus };
+  // The account is a consequence of a cleared payment, never of a submitted
+  // form — so nobody can create accounts by spamming the booking form.
+  // A failure here must not undo a payment that has already cleared.
+  const account = await ensureCustomerAccount(booking);
+  if (!account.ok && account.reason === 'error') {
+    console.error('customer account setup failed', booking.id, account.error);
+  }
+
+  return {
+    status: 'applied',
+    bookingId: booking.id,
+    bookingStatus: nextStatus,
+    // Handed to the email layer in Phase 6; logged in the meantime so a real
+    // customer is never stranded without a way in.
+    setupUrl: account.ok ? account.setupUrl : null,
+  };
 }
