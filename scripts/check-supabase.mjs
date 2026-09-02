@@ -138,20 +138,35 @@ if (missingCount === TABLES.length) {
 // --- storage --------------------------------------------------------------
 // Ask for the bucket itself. Listing objects in a missing bucket returns an
 // empty array and HTTP 200, which proves nothing.
-console.log('\nStorage');
+console.log('Storage');
 {
-  const response = await fetch(`${url}/storage/v1/bucket/${bucket}`, { headers });
+  // Probed through the public object endpoint, not /storage/v1/bucket/<name>:
+  // that one requires a secret key and answers a publishable key with
+  // "Bucket not found" rather than a 401, which reads as a missing bucket.
+  //
+  // Asking for a key that cannot exist separates the two cases cleanly:
+  //   NoSuchKey    -> the bucket is there and publicly readable
+  //   NoSuchBucket -> the bucket really is missing
+  const probe = `__bestshotit_probe_${Date.now()}__.bin`;
+  const response = await fetch(`${url}/storage/v1/object/public/${bucket}/${probe}`);
   const body = await response.json().catch(() => null);
+  const code = body?.code;
 
-  if (response.ok && body?.name) {
-    pass(`bucket "${bucket}" exists${body.public ? ' and is public' : ' (not public - covers will not load)'}`);
-    if (!body.public) failures += 1;
-  } else if (body?.code === 'NoSuchBucket' || response.status === 404) {
-    fail(`bucket "${bucket}" does not exist`, 'Run supabase/setup.sql - it creates the bucket and its policies.');
+  if (code === 'NoSuchKey' || response.status === 404) {
+    pass(`bucket "${bucket}" exists and is publicly readable`);
+  } else if (code === 'NoSuchBucket') {
+    fail(
+      `bucket "${bucket}" does not exist`,
+      'Run supabase/setup.sql, or create it in the dashboard: Storage -> New bucket -> "media" -> Public.',
+    );
+  } else if (response.ok) {
+    // Vanishingly unlikely, but a 200 means the random key resolved.
+    pass(`bucket "${bucket}" exists and is publicly readable`);
   } else {
-    // Anonymous callers may not be allowed to read bucket metadata even when
-    // the bucket is fine, so this is reported, not failed.
-    note(`bucket "${bucket}" could not be confirmed (${body?.message ?? response.status})`);
+    note(
+      `bucket "${bucket}" could not be confirmed (${body?.message ?? `HTTP ${response.status}`})`,
+      'Check Storage in the dashboard.',
+    );
   }
 }
 
