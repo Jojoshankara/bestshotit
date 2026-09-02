@@ -5,7 +5,14 @@ import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/env';
 import { contactSchema, fieldErrors } from '@/lib/validation';
 import { clientKey, rateLimit } from '@/lib/rate-limit';
-import { describeDbError, failure, success, type ActionResult } from '@/lib/action-result';
+import { requireAdminAction, NotAuthorizedError } from '@/lib/auth';
+import {
+  NOT_CONFIGURED_MESSAGE,
+  describeDbError,
+  failure,
+  success,
+  type ActionResult,
+} from '@/lib/action-result';
 
 /**
  * Persists an enquiry to contact_submissions. If Supabase is not connected the
@@ -47,4 +54,72 @@ export async function submitContactForm(input: unknown): Promise<ActionResult> {
   if (error) return failure(describeDbError(error));
 
   return success('Thank you — your message has been sent.');
+}
+
+/* --------------------------------------------------------------------------
+ * Admin side of the inbox.
+ *
+ * Server Functions are reachable by direct POST, not only through the UI, so
+ * each of these re-checks the admin session itself rather than relying on the
+ * /admin layout gate. RLS is the second line of defence.
+ * ----------------------------------------------------------------------- */
+
+/** Shared preamble: configured, and signed in as an admin. */
+async function requireConfiguredAdmin(): Promise<ActionResult | null> {
+  if (!isSupabaseConfigured()) return failure(NOT_CONFIGURED_MESSAGE);
+  try {
+    await requireAdminAction();
+  } catch (error) {
+    if (error instanceof NotAuthorizedError) return failure(error.message);
+    throw error;
+  }
+  return null;
+}
+
+export async function setSubmissionRead(
+  id: string,
+  isRead: boolean,
+): Promise<ActionResult> {
+  const denied = await requireConfiguredAdmin();
+  if (denied) return denied;
+
+  const supabase = await createClient();
+  if (!supabase) return failure(NOT_CONFIGURED_MESSAGE);
+
+  const { error } = await supabase
+    .from('contact_submissions')
+    .update({ is_read: isRead })
+    .eq('id', id);
+
+  if (error) return failure(describeDbError(error));
+  return success(isRead ? 'Marked as read.' : 'Marked as unread.');
+}
+
+export async function markAllSubmissionsRead(): Promise<ActionResult> {
+  const denied = await requireConfiguredAdmin();
+  if (denied) return denied;
+
+  const supabase = await createClient();
+  if (!supabase) return failure(NOT_CONFIGURED_MESSAGE);
+
+  const { error } = await supabase
+    .from('contact_submissions')
+    .update({ is_read: true })
+    .eq('is_read', false);
+
+  if (error) return failure(describeDbError(error));
+  return success('All enquiries marked as read.');
+}
+
+export async function deleteSubmission(id: string): Promise<ActionResult> {
+  const denied = await requireConfiguredAdmin();
+  if (denied) return denied;
+
+  const supabase = await createClient();
+  if (!supabase) return failure(NOT_CONFIGURED_MESSAGE);
+
+  const { error } = await supabase.from('contact_submissions').delete().eq('id', id);
+
+  if (error) return failure(describeDbError(error));
+  return success('Enquiry deleted.');
 }

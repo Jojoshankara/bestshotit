@@ -28,6 +28,17 @@ export type MediaAsset = {
   updated_at: string;
 };
 
+export type ContactSubmission = {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  source_ip: string | null;
+  user_agent: string | null;
+  is_read: boolean;
+  created_at: string;
+};
+
 export type SiteSettings = {
   id: boolean;
   site_name: string;
