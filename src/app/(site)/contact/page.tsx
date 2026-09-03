@@ -3,8 +3,12 @@ import { SectionRenderer } from '@/components/public/section-renderer';
 import { ContactForm } from '@/components/public/contact-form';
 import { getPage, visibleSections } from '@/lib/queries/pages';
 import { getSiteSettings } from '@/lib/queries/settings';
+import { hasBookableServices } from '@/lib/queries/services';
+import Link from 'next/link';
 
-export const revalidate = 60;
+// Booking availability is read here, so this must not serve a stale
+// "bookings are open" state after the last service is hidden.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPage('contact');
@@ -18,7 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ContactPage() {
-  const [page, settings] = await Promise.all([getPage('contact'), getSiteSettings()]);
+  const [page, settings, bookable] = await Promise.all([
+    getPage('contact'),
+    getSiteSettings(),
+    hasBookableServices(),
+  ]);
   const sections = visibleSections(page);
 
   return (
@@ -33,6 +41,23 @@ export default async function ContactPage() {
           </h1>
         </div>
       )}
+
+      {/* This form is for general enquiries. Anyone who already knows what
+          they want should go straight to booking rather than starting a
+          conversation that ends with us sending them here anyway. */}
+      {bookable ? (
+        <div className="page">
+          <div className="hairline p-6">
+            <h2 className="t-h3 mb-2">Know what you need?</h2>
+            <p className="t-body measure mb-5" style={{ color: 'var(--text-muted)' }}>
+              Choose your services and a date, and book it online in a few minutes.
+            </p>
+            <Link href="/book" className="btn btn-primary">
+              Book a shoot
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       <div className="page section grid gap-[clamp(2rem,5vw,5rem)] md:grid-cols-[minmax(0,1fr)_minmax(0,20ch)]">
         {settings.contact_form_enabled ? (

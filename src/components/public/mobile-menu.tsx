@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { NavLink } from '@/components/public/nav-link';
@@ -9,7 +10,14 @@ import type { NavItem } from '@/lib/database.types';
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Full-screen menu with focus trapping, Escape to close and focus restore. */
-export function MobileMenu({ items }: { items: NavItem[] }) {
+export function MobileMenu({
+  items,
+  cta,
+}: {
+  items: NavItem[];
+  /** Shown below the nav. Omitted entirely when bookings are closed. */
+  cta?: { href: string; label: string };
+}) {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -126,6 +134,16 @@ export function MobileMenu({ items }: { items: NavItem[] }) {
                 onNavigate={() => setOpen(false)}
               />
             ))}
+
+            {cta ? (
+              <Link
+                href={cta.href}
+                onClick={() => setOpen(false)}
+                className="btn btn-primary mt-4 self-start"
+              >
+                {cta.label}
+              </Link>
+            ) : null}
           </nav>
 
           <div className="px-[var(--gutter)] pb-10">

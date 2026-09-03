@@ -3,11 +3,15 @@ import { NavLink } from '@/components/public/nav-link';
 import { MobileMenu } from '@/components/public/mobile-menu';
 import { ThemeSelector } from '@/components/public/theme-selector';
 import { getLogoAssets, getSiteSettings } from '@/lib/queries/settings';
+import { hasBookableServices } from '@/lib/queries/services';
 import { publicUrl } from '@/lib/media';
 
 export async function SiteHeader() {
   const settings = await getSiteSettings();
   const logos = await getLogoAssets(settings);
+  // Publishing the first service in the admin is what puts this button on the
+  // site; hiding the last one takes it away again.
+  const bookable = await hasBookableServices();
   const items = settings.nav_items.filter((item) => item.visible);
 
   const lightLogo = publicUrl(logos.light);
@@ -58,10 +62,19 @@ export async function SiteHeader() {
           {/* Wrapped rather than given a `hidden` class: the selector sets its
               own `inline-flex`, and utility order in the stylesheet — not class
               order — would decide the winner. */}
+          {bookable ? (
+            <Link href="/book" className="btn btn-primary hidden md:inline-flex">
+              Book
+            </Link>
+          ) : null}
+
           <div className="hidden sm:block">
             <ThemeSelector />
           </div>
-          <MobileMenu items={items} />
+          <MobileMenu
+            items={items}
+            cta={bookable ? { href: '/book', label: 'Book a shoot' } : undefined}
+          />
         </div>
       </div>
     </header>

@@ -50,3 +50,22 @@ export async function listServiceCategories(): Promise<string[]> {
   const services = await listServices();
   return [...new Set(services.map((s) => s.category))].sort();
 }
+
+/**
+ * Whether anything is actually bookable yet.
+ *
+ * The public booking entry points key off this, so publishing the first
+ * service in /admin/services is what opens bookings on the site — and hiding
+ * the last one closes them again. No separate switch to forget.
+ */
+export async function hasBookableServices(): Promise<boolean> {
+  const supabase = await createClient();
+  if (!supabase) return false;
+
+  const { count } = await supabase
+    .from('services')
+    .select('id', { count: 'exact', head: true })
+    .eq('is_active', true);
+
+  return (count ?? 0) > 0;
+}
