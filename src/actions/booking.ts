@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/env';
 import { bookingRequestSchema, fieldErrors } from '@/lib/validation';
 import { clientKey, rateLimit } from '@/lib/rate-limit';
@@ -70,6 +71,23 @@ export async function createBooking(
 
   const supabase = await createClient();
   if (!supabase) return failure(NOT_CONFIGURED_MESSAGE);
+
+  /*
+   * Reads use the request-scoped client; writes use the service role.
+   *
+   * bookings, booking_services and booking_addons are admin-write by policy,
+   * and deliberately so: a public insert policy would let anyone POST a
+   * booking with any price straight to PostgREST. The prices and availability
+   * have already been recomputed from the database above, so this write is the
+   * trusted result of that work rather than anything the browser supplied.
+   */
+  const writer = createAdminClient();
+  if (!writer) {
+    return failure(
+      'Bookings are not available right now. (The server is missing its ' +
+        'SUPABASE_SERVICE_ROLE_KEY — see the README.)',
+    );
+  }
 
   const data = parsed.data;
 
@@ -145,7 +163,7 @@ export async function createBooking(
   }
 
   // ---- persist ----------------------------------------------------------
-  const { data: consultation, error: consultationError } = await supabase
+  const { data: consultation, error: consultationError } = await writer
     .from('consultations')
     .insert({
       name: data.name,
@@ -163,7 +181,7 @@ export async function createBooking(
     return failure(describeDbError(consultationError));
 
   if (data.files.length > 0) {
-    const { error } = await supabase.from('consultation_files').insert(
+    const { error } = await writer.from('consultation_files').insert(
       data.files.map((file) => ({
         consultation_id: consultation.id,
         storage_path: file.storage_path,
@@ -177,7 +195,7 @@ export async function createBooking(
     if (error) console.error('inspiration files insert failed', error);
   }
 
-  const { data: booking, error: bookingError } = await supabase
+  const { data: booking, error: bookingError } = await writer
     .from('bookings')
     .insert({
       reference: makeReference(),
@@ -197,7 +215,12 @@ export async function createBooking(
     .select('id, reference')
     .single<{ id: string; reference: string }>();
 
-  if (bookingError || !booking) return failure(describeDbError(bookingError));
+  if (bookingError || !booking) {
+    // Otherwise a failed booking leaves an orphan consultation behind, which
+    // shows up in the admin as an enquiry that never happened.
+    await writer.from('consultations').delete().eq('id', consultation.id);
+    return failure(describeDbError(bookingError));
+  }
 
   const lineRows = quote.services.map((line) => ({
     booking_id: booking.id,
@@ -207,7 +230,7 @@ export async function createBooking(
     quantity: line.quantity,
   }));
   if (lineRows.length > 0) {
-    const { error } = await supabase.from('booking_services').insert(lineRows);
+    const { error } = await writer.from('booking_services').insert(lineRows);
     if (error) return failure(describeDbError(error));
   }
 
@@ -219,11 +242,11 @@ export async function createBooking(
     quantity: line.quantity,
   }));
   if (addonRows.length > 0) {
-    const { error } = await supabase.from('booking_addons').insert(addonRows);
+    const { error } = await writer.from('booking_addons').insert(addonRows);
     if (error) return failure(describeDbError(error));
   }
 
-  await supabase
+  await writer
     .from('consultations')
     .update({ status: 'converted' })
     .eq('id', consultation.id);
