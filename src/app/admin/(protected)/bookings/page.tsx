@@ -37,7 +37,12 @@ export default async function AdminBookingsPage() {
                 <div className="flex flex-wrap items-baseline justify-between gap-4">
                   <div className="min-w-0">
                     <p className="t-body">
-                      {booking.customer_name}
+                      <Link
+                        href={`/admin/bookings/${booking.id}`}
+                        className="link-underline"
+                      >
+                        {booking.customer_name}
+                      </Link>
                       {needsAttention ? (
                         <span className="t-small" style={{ color: 'var(--text)' }}>
                           {' '}

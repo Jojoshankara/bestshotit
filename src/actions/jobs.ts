@@ -294,3 +294,22 @@ export async function deletePreview(id: string): Promise<ActionResult> {
 
   return success('Preview deleted.');
 }
+
+export async function saveAdminNotes(
+  bookingId: string,
+  notes: string,
+): Promise<ActionResult> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const supabase = await createClient();
+  if (!supabase) return failure(NOT_CONFIGURED_MESSAGE);
+
+  const { error } = await supabase
+    .from('bookings')
+    .update({ admin_notes: notes.trim() || null })
+    .eq('id', bookingId);
+
+  if (error) return failure(describeDbError(error));
+  return success('Notes saved.');
+}

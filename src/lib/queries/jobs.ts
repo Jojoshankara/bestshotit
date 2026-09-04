@@ -185,3 +185,78 @@ export async function listCustomers(): Promise<Profile[]> {
     .order('created_at', { ascending: false });
   return (data ?? []) as Profile[];
 }
+
+export type AdminBookingDetail = {
+  booking: Booking;
+  consultation: Consultation | null;
+  consultationFiles: (ConsultationFile & { signedUrl: string | null })[];
+  services: BookingService[];
+  addons: BookingAddon[];
+  payments: Payment[];
+  jobId: string | null;
+};
+
+/**
+ * Everything a customer submitted, for one booking.
+ *
+ * Deliberately keyed off the booking rather than the job: a job only exists
+ * once payment clears, so reading through it left every pending request —
+ * concept, inspiration images and all — invisible to the admin.
+ */
+export async function getAdminBooking(
+  bookingId: string,
+): Promise<AdminBookingDetail | null> {
+  const supabase = await createClient();
+  if (!supabase) return null;
+
+  const { data: booking } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('id', bookingId)
+    .maybeSingle<Booking>();
+
+  if (!booking) return null;
+
+  const [consultationRes, servicesRes, addonsRes, paymentsRes, jobRes] = await Promise.all([
+    booking.consultation_id
+      ? supabase
+          .from('consultations')
+          .select('*')
+          .eq('id', booking.consultation_id)
+          .maybeSingle<Consultation>()
+      : Promise.resolve({ data: null }),
+    supabase.from('booking_services').select('*').eq('booking_id', booking.id),
+    supabase.from('booking_addons').select('*').eq('booking_id', booking.id),
+    supabase
+      .from('payments')
+      .select('*')
+      .eq('booking_id', booking.id)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('jobs')
+      .select('id')
+      .eq('booking_id', booking.id)
+      .maybeSingle<{ id: string }>(),
+  ]);
+
+  const consultation = consultationRes.data as Consultation | null;
+
+  let files: ConsultationFile[] = [];
+  if (consultation) {
+    const { data } = await supabase
+      .from('consultation_files')
+      .select('*')
+      .eq('consultation_id', consultation.id);
+    files = (data ?? []) as ConsultationFile[];
+  }
+
+  return {
+    booking,
+    consultation,
+    consultationFiles: await signConsultationFiles(files),
+    services: (servicesRes.data ?? []) as BookingService[],
+    addons: (addonsRes.data ?? []) as BookingAddon[],
+    payments: (paymentsRes.data ?? []) as Payment[],
+    jobId: jobRes.data?.id ?? null,
+  };
+}
