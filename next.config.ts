@@ -30,9 +30,31 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
   },
   async headers() {
+    // Baseline hardening. Deliberately not a full script-src CSP: Next injects
+    // inline bootstrap scripts and the app uses inline styles throughout, so a
+    // strict policy would break the site. `frame-ancestors 'none'` is the part
+    // that matters most here — it stops the authenticated admin and client
+    // portal being framed for clickjacking — and needs no allowlist.
+    const securityHeaders = [
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+      },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+    ];
+
     return [
+      { source: '/:path*', headers: securityHeaders },
+      // Keep the admin (and its previews) out of search indexes.
       {
         source: '/admin/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
+        source: '/account/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
     ];
